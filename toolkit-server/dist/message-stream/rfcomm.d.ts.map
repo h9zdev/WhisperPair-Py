@@ -1,0 +1,1 @@
+{"version":3,"file":"rfcomm.d.ts","sourceRoot":"","sources":["../../src/message-stream/rfcomm.ts"],"names":[],"mappings":"AAsDA,oEAAoE;AACpE,wBAAsB,IAAI,CAAC,OAAO,EAAE,MAAM,EAAE,OAAO,EAAE,MAAM,mBA2B1D;AAED,mDAAmD;AACnD,wBAAgB,yBAAyB,CAAC,OAAO,EAAE,MAAM,mBAgDxD;AAED,QAAA,MAAM,MAAM;;;CAGX,CAAC;AAEF,eAAe,MAAM,CAAC"}

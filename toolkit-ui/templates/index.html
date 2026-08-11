@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhisperPair - Google Fast Pair Security Harness</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+</head>
+<body>
+  <div id="app" class="app-layout">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="logo-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6a6 6 0 1 0 6 6 6 6 0 0 0-6-6zm0 10a4 4 0 1 1 4-4 4 4 0 0 1-4 4z"/></svg>
+        </div>
+        <span class="brand-title">WhisperPair UI</span>
+        <div id="connection-status-pill" class="status-pill status-disconnected">
+          <span class="status-dot"></span>
+          <span id="connection-status-text">Connecting...</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="resort-btn" class="btn btn-secondary btn-sm" title="Re-sort devices by signal strength">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/></svg>
+          Re-sort
+        </button>
+
+        <button id="task-controller-btn" class="btn btn-outline btn-pill">
+          <span id="task-btn-spinner" class="spinner hidden"></span>
+          <span id="task-btn-text">No active tasks</span>
+        </button>
+
+        <button id="troubleshooting-btn" class="btn btn-icon btn-outline" title="Troubleshooting Options">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        </button>
+
+        <button id="info-btn" class="btn btn-icon btn-outline" title="About & Help">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="app-body">
+      <!-- Left Panel: Device List -->
+      <aside class="device-sidebar">
+        <div class="sidebar-scroll">
+          <section class="device-group">
+            <h2 class="section-title">Fast Pair devices</h2>
+            <div id="fast-pair-list" class="device-card-list">
+              <div class="empty-list-placeholder">Scanning for Fast Pair devices...</div>
+            </div>
+          </section>
+
+          <section class="device-group">
+            <h2 class="section-title">Paired devices</h2>
+            <div id="paired-list" class="device-card-list">
+              <div class="empty-list-placeholder">No paired devices</div>
+            </div>
+          </section>
+
+          <section class="device-group">
+            <h2 class="section-title">Other devices</h2>
+            <div id="other-list" class="device-card-list">
+              <div class="empty-list-placeholder">Scanning for BLE devices...</div>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Right Panel: Device Details -->
+      <section class="device-details-pane">
+        <!-- Disconnected state -->
+        <div id="details-disconnected" class="center-placeholder">
+          <div class="spinner spinner-lg"></div>
+          <h3 class="placeholder-title">Attempting to connect to the server...</h3>
+          <p class="placeholder-desc">This could take a couple of seconds. If it takes longer, ensure that the server is reachable.</p>
+        </div>
+
+        <!-- No device selected state -->
+        <div id="details-unselected" class="center-placeholder hidden">
+          <div class="placeholder-icon">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10" stroke-dasharray="4 4"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+          </div>
+          <h3 class="placeholder-title">Select a device to start</h3>
+          <p class="placeholder-desc">Nearby Bluetooth Low Energy devices are shown on the left.<br>Select a Fast Pair-compatible device to inspect and evaluate.</p>
+        </div>
+
+        <!-- Active device details -->
+        <div id="details-active" class="details-container hidden">
+          <div class="details-header">
+            <div>
+              <h2 id="device-title-name" class="device-name-title">Unknown device</h2>
+              <span id="device-title-address" class="device-address-subtitle">00:00:00:00:00:00</span>
+            </div>
+          </div>
+
+          <div class="details-toolbar">
+            <button id="btn-toggle-connect" class="btn btn-primary btn-sm">
+              <span id="connect-spinner" class="spinner hidden"></span>
+              <span id="connect-btn-label">Connect</span>
+            </button>
+
+            <button id="btn-unpair" class="btn btn-secondary btn-sm hidden">
+              <span id="unpair-spinner" class="spinner hidden"></span>
+              Unpair
+            </button>
+
+            <button id="btn-open-attack" class="btn btn-danger btn-sm">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              Attack
+            </button>
+
+            <button id="btn-set-model-id" class="btn btn-secondary btn-sm">
+              Set Model ID
+            </button>
+          </div>
+
+          <!-- Status badges / info -->
+          <div class="info-grid">
+            <div class="info-item">
+              <span class="info-label">Connected</span>
+              <span id="status-connected-val" class="info-value font-mono">false</span>
+            </div>
+            <div class="info-item">
+              <span class="info-label">Paired</span>
+              <span id="status-paired-val" class="info-value font-mono">false</span>
+            </div>
+          </div>
+
+          <!-- Manufacturer Data -->
+          <div class="card-section">
+            <span class="card-section-title">Manufacturer</span>
+            <div id="manufacturer-data-box" class="card-box">No data available</div>
+          </div>
+
+          <!-- Fast Pair Data -->
+          <div id="fast-pair-data-section" class="card-section hidden">
+            <span class="card-section-title">Fast Pair Data</span>
+            <div id="fast-pair-data-box" class="card-box">No data available</div>
+          </div>
+
+          <!-- Model Data Card -->
+          <div id="model-data-section" class="card-section hidden">
+            <div class="card-box relative model-card">
+              <span id="model-source-badge" class="badge badge-secondary badge-floating">Manual</span>
+              
+              <div id="model-card-content" class="model-content">
+                <div id="model-image-container" class="model-img-wrapper">
+                  <div class="skeleton img-skeleton"></div>
+                </div>
+
+                <div id="model-details-container" class="model-details">
+                  <div class="model-field">
+                    <span class="field-label">Model ID</span>
+                    <span id="model-id-val" class="field-value font-mono">-</span>
+                  </div>
+                  <div class="model-field">
+                    <span class="field-label">Name</span>
+                    <span id="model-name-val" class="field-value">-</span>
+                  </div>
+                  <div class="model-field">
+                    <span class="field-label">Company name</span>
+                    <span id="model-company-val" class="field-value">-</span>
+                  </div>
+                  <div class="model-field">
+                    <span class="field-label">Device type</span>
+                    <span id="model-type-val" class="field-value">-</span>
+                  </div>
+                  <div class="model-field">
+                    <span class="field-label">Features</span>
+                    <span id="model-features-val" class="field-value">-</span>
+                  </div>
+                  <div class="model-field">
+                    <span class="field-label">Internal name</span>
+                    <span id="model-internal-val" class="field-value">-</span>
+                  </div>
+                </div>
+
+                <!-- Rate limit error block -->
+                <div id="model-error-container" class="model-error-block hidden">
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  <span id="model-error-msg" class="error-text">Failed to fetch model info</span>
+                  
+                  <div class="alert alert-warning">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                    <div>
+                      <strong>Fast Pair gRPC API rate limiting</strong>
+                      <p>The Fast Pair gRPC API sometimes returns successful but empty requests, likely due to rate limiting. If you are certain this Model ID is correct, try waiting a couple of minutes and retry.</p>
+                    </div>
+                  </div>
+
+                  <button id="btn-retry-model-data" class="btn btn-outline btn-sm">Retry</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Fast Pair GATT Characteristics -->
+          <div id="fast-pair-gatt-section" class="card-section hidden">
+            <span class="card-section-title">Fast Pair GATT Characteristics</span>
+            <div class="action-row">
+              <button id="btn-read-model-id" class="btn btn-outline btn-sm">Read Model ID</button>
+            </div>
+            <div id="characteristics-list-box" class="card-box mt-2">
+              <!-- Characteristics render here -->
+            </div>
+          </div>
+
+          <!-- GATT Services -->
+          <div class="card-section">
+            <span class="card-section-title">GATT Services</span>
+            <div id="gatt-services-box" class="card-box">
+              <div class="center-placeholder compact">
+                Connection required for services
+                <button id="btn-connect-services" class="btn btn-secondary btn-sm mt-2">Connect</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Service Data -->
+          <div class="card-section">
+            <span class="card-section-title">Service Data</span>
+            <div id="service-data-box" class="card-box">No data available</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Modals & Overlay Containers -->
+
+    <!-- Info Modal -->
+    <div id="modal-info" class="modal-backdrop hidden">
+      <div class="modal-dialog modal-md text-center">
+        <h2 class="modal-title">Welcome to the WhisperPair toolkit</h2>
+        <p class="modal-subtitle">This toolkit allows you to perform the WhisperPair attacks described in the paper<br><em>"One Tap To Hijack Them All: A Security Analysis of the Google Fast Pair Protocol"</em>.</p>
+        
+        <div class="alert alert-danger mt-4">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <div>
+            <strong>Do not attack third-party devices</strong>
+            <p>By running this tool you agree to use it only for defensive research, reproduction of our results, or device self-testing.<br>Do not use it to attack third-party devices without clear written permission.</p>
+          </div>
+        </div>
+
+        <div class="info-footer-text">
+          <p>For more details on how to use this toolkit, please consult the README.</p>
+          <p>For technical details on how the attack works, please consult <a href="https://whisperpair.eu" target="_blank" class="text-link">whisperpair.eu</a></p>
+        </div>
+
+        <div class="modal-actions center">
+          <button id="close-info-modal-btn" class="btn btn-primary">Get started</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Troubleshooting Modal -->
+    <div id="modal-troubleshooting" class="modal-backdrop hidden">
+      <div class="modal-dialog modal-md">
+        <h2 class="modal-title">Are you sure you want to reset the BLE adapter?</h2>
+        <p class="modal-desc">The following commands will be executed on the host system:</p>
+
+        <div class="code-terminal">
+          <div>hciconfig hci0 down</div>
+          <div>hciconfig hci0 reset</div>
+          <div>hciconfig hci0 up</div>
+          <div>systemctl restart bluetooth</div>
+        </div>
+
+        <p class="modal-desc mt-2">Active Bluetooth connections will be temporarily interrupted.</p>
+
+        <div id="reset-error-msg" class="error-text hidden mt-2"></div>
+
+        <div class="modal-actions">
+          <button id="cancel-troubleshooting-btn" class="btn btn-outline">Cancel</button>
+          <button id="confirm-reset-btn" class="btn btn-danger">
+            <span id="reset-spinner" class="spinner hidden"></span>
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Task Controller Modal -->
+    <div id="modal-task" class="modal-backdrop hidden">
+      <div class="modal-dialog modal-md">
+        <h2 class="modal-title">Active tasks</h2>
+        <p class="modal-desc">View and cancel active tasks.</p>
+
+        <div id="task-details-content" class="mt-4">
+          <div id="no-tasks-msg" class="text-center py-4 text-muted">No active tasks</div>
+          <div id="active-task-box" class="hidden">
+            <h4 id="task-name-text" class="font-semibold text-lg">Task Name</h4>
+            <p id="task-desc-text" class="text-sm text-muted">Task Description</p>
+            
+            <div class="flex-between mt-4">
+              <span class="badge badge-outline"><span class="spinner spinner-sm inline"></span> In progress...</span>
+              <button id="btn-cancel-task" class="btn btn-danger btn-sm">
+                <span id="cancel-task-spinner" class="spinner hidden"></span>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="close-task-modal-btn" class="btn btn-outline">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Set Model ID Modal -->
+    <div id="modal-set-model-id" class="modal-backdrop hidden">
+      <div class="modal-dialog modal-md">
+        <h2 class="modal-title">Set custom model ID</h2>
+        <p class="modal-desc">Set a custom model ID for this device.</p>
+
+        <form id="set-model-id-form" class="form-layout mt-4">
+          <div class="form-group">
+            <label class="form-label" for="input-model-id">Model ID</label>
+            <input type="text" id="input-model-id" class="form-input" placeholder="0x012345 or decimal" required>
+            <span class="form-hint">The new model ID for this device.</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="select-known-device">Select Device Preset</label>
+            <select id="select-known-device" class="form-select">
+              <option value="custom">Custom</option>
+              <option value="6980580">Beats Solo Buds (6980580)</option>
+              <option value="12934265">Google Pixel Buds Pro 2 (12934265)</option>
+              <option value="3778746">Jabra Elite 8 Active (3778746)</option>
+              <option value="3293323">JBL Tune beam (3293323)</option>
+              <option value="15473012">MOTIF II A.N.C. (15473012)</option>
+              <option value="8625818">Nothing ear(a) (8625818)</option>
+              <option value="13394952">OnePlus Nord Buds Pro 3 (13394952)</option>
+              <option value="15984097">Poly VFree 60 Series (15984097)</option>
+              <option value="11155060">Redmi Buds 5 Pro (11155060)</option>
+              <option value="5409858">soundcore Liberty 4 NC (5409858)</option>
+              <option value="12499626">WF-1000XM5 (12499626)</option>
+              <option value="13386638">Sony WH-1000XM4 (13386638)</option>
+              <option value="13911719">Sony WH-1000XM5 (13911719)</option>
+              <option value="6360443">Sony WH-1000XM6 (6360443)</option>
+              <option value="16003068">Sony WH-CH720N (16003068)</option>
+              <option value="13285048">ATH-M20xBT (13285048)</option>
+              <option value="5723549">Bose QC Ultra Headphones (5723549)</option>
+              <option value="14502233">JBL Live 775NC (14502233)</option>
+              <option value="12915160">Marshall Major V (12915160)</option>
+              <option value="7340495">Sonos Ace (7340495)</option>
+              <option value="2431472">Beosound A1 2nd Gen (2431472)</option>
+              <option value="9888885">Jabra Speak2 55 UC (9888885)</option>
+              <option value="1917389">JBL Clip 5 (1917389)</option>
+              <option value="7278954">JBL Flip 6 (7278954)</option>
+              <option value="11575855">WONDERBOOM 4 (11575855)</option>
+            </select>
+            <span class="form-hint">Load the model ID from a device.</span>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="cancel-model-id-btn" class="btn btn-outline">Cancel</button>
+            <button type="submit" class="btn btn-primary">Submit</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Read Model ID Confirmation Modal -->
+    <div id="modal-save-read-model-id" class="modal-backdrop hidden">
+      <div class="modal-dialog modal-md">
+        <h2 class="modal-title">Save Model ID</h2>
+        <div id="read-model-result-box" class="form-layout mt-3">
+          <div class="read-item">
+            <span class="info-label">Model ID</span>
+            <span id="read-model-id-num" class="info-value font-mono">-</span>
+          </div>
+          <div class="read-item">
+            <span class="info-label">Name</span>
+            <span id="read-model-name-str" class="info-value">-</span>
+          </div>
+          <div class="read-item">
+            <span class="info-label">Manufacturer</span>
+            <span id="read-model-mfg-str" class="info-value">-</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="cancel-save-model-id-btn" class="btn btn-outline">Close</button>
+          <button id="confirm-save-model-id-btn" class="btn btn-primary">
+            <span id="save-model-id-spinner" class="spinner hidden"></span>
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Attack Modal -->
+    <div id="modal-attack" class="modal-backdrop hidden">
+      <div class="modal-dialog modal-md">
+        <h2 class="modal-title">Start attack</h2>
+        <p class="modal-desc">Start an attack on this device.</p>
+
+        <form id="attack-config-form" class="form-layout mt-3">
+          <div class="form-group">
+            <label class="form-label" for="select-attack-type">Attack type</label>
+            <select id="select-attack-type" class="form-select" required>
+              <option value="" disabled selected>Select the type of attack</option>
+              <option value="pairingStatePredicate">Pairing state predicate enforcement</option>
+              <option value="nonceReuse">Nonce re-use</option>
+              <option value="invalidCurve">Invalid curve</option>
+            </select>
+          </div>
+
+          <!-- Attack explanations -->
+          <div id="info-attack-predicate" class="alert alert-info hidden">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            <div>
+              <strong>About the attack</strong>
+              <p>This attack attempts to write a pairing request to the Fast Pair service on the target device.<br><strong>Please ensure the target device is powered on but <u>not</u> in pairing mode</strong> as this attack is intended to test whether the target device accepts these requests when not in pairing mode.</p>
+            </div>
+          </div>
+
+          <div id="info-attack-nonce" class="alert alert-info hidden">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            <div>
+              <strong>About the attack</strong>
+              <p>This attack attempts to send pairing requests with reused nonces to the target device.<br><strong>Please ensure the target device is powered on and <u>in</u> pairing mode</strong>, as this ensures that the target device will accept pairing requests.</p>
+            </div>
+          </div>
+
+          <div id="info-attack-curve" class="alert alert-info hidden">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            <div>
+              <strong>About the attack</strong>
+              <p>This attack attempts to perform an invalid curve attack on the target device.<br><strong>Please ensure the target device is powered on and <u>in</u> pairing mode</strong>, as this ensures that the target device will accept pairing requests.</p>
+            </div>
+          </div>
+
+          <!-- Model warnings -->
+          <div id="alert-model-not-in-set" class="alert alert-warning hidden">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <div>
+              <strong>Model not included in test set</strong>
+              <p>This model was not included in our evaluation. It may produce unexpected results, depending on the reliability of the BLE chipset of the target device.</p>
+            </div>
+          </div>
+
+          <div id="alert-model-not-set" class="alert alert-danger hidden">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <div>
+              <strong>Model ID not set</strong>
+              <p>Please set the Model ID of this device by closing this dialog and clicking "Read Model ID" or "Set Model ID".</p>
+            </div>
+          </div>
+
+          <div class="checkbox-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-reconnect" checked>
+              <span>Reconnect</span>
+              <span class="text-hint" title="Disconnect and reconnect to the device before starting the attack">(?)</span>
+            </label>
+          </div>
+
+          <div id="predicate-options-container" class="options-subgroup hidden">
+            <span class="options-title">Options</span>
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-opt-switch-back">
+              <span>Switch back</span>
+              <span class="text-hint" title="Force target device to switch back using Audio Switch extension">(?)</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-opt-bond" checked>
+              <span>Bond</span>
+              <span class="text-hint" title="Establish a Bluetooth Classic pairing / bonding with target device">(?)</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-opt-write-key">
+              <span>Write account key</span>
+              <span class="text-hint" title="Write an account key to the target device">(?)</span>
+            </label>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="cancel-attack-config-btn" class="btn btn-outline">Cancel</button>
+            <button type="submit" id="submit-attack-btn" class="btn btn-primary" disabled>Submit</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Attack Progress Dialog -->
+    <div id="modal-attack-progress" class="modal-backdrop hidden">
+      <div class="modal-dialog modal-lg">
+        <h2 class="modal-title">Attack in progress...</h2>
+        <div class="logs-console-wrapper mt-3">
+          <div id="attack-logs-stream" class="logs-console"></div>
+        </div>
+        <div class="modal-actions mt-3">
+          <button id="btn-cancel-attack" class="btn btn-outline">
+            <span id="cancel-attack-spinner" class="spinner hidden"></span>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Attack Results Dialog -->
+    <div id="modal-attack-result" class="modal-backdrop hidden">
+      <div class="modal-dialog modal-lg">
+        <h2 id="result-modal-title" class="modal-title text-center">Attack successful!</h2>
+        
+        <div id="result-icon-container" class="result-icon-wrapper text-center my-3">
+          <!-- Checkmark or X svg -->
+        </div>
+
+        <div id="result-content-view">
+          <p id="result-summary-text" class="text-center font-medium text-lg mb-3"></p>
+          <div id="result-att-explanation" class="alert alert-info hidden mb-3"></div>
+          <div id="result-troubleshoot-guide" class="alert alert-warning hidden mb-3"></div>
+        </div>
+
+        <div id="result-logs-view" class="hidden">
+          <div class="logs-console-wrapper mb-3">
+            <div id="result-logs-console" class="logs-console"></div>
+          </div>
+        </div>
+
+        <div class="modal-actions flex-between">
+          <button id="btn-toggle-result-logs" class="btn btn-secondary">Show logs</button>
+          <button id="btn-close-result-modal" class="btn btn-outline">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="toast-container"></div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
